@@ -108,6 +108,63 @@ it('carries the workbook values into the certificate', function () {
         ->toContain('Jl. Radio Dalam Raya');
 });
 
+it('labels the customer block with the owner name and address', function () {
+    // The block used to print the name and address as bare divs, which read as
+    // unlabelled prose next to the labelled IDENTITAS ALAT table.
+    $worksheet = worksheetFixture()->load('device.customer');
+
+    $html = view('pdf.certificate', ['worksheet' => $worksheet])->render();
+
+    expect($html)
+        ->toContain('Nama Pemilik')
+        ->toContain('Alamat Pemilik')
+        ->toContain('Klinik Pratama Ocean Dental Radio Dalam')
+        ->toContain('Jl. Radio Dalam Raya No.26, Jakarta Selatan 12140');
+});
+
+it('falls back to a placeholder when the owner has no address', function () {
+    // The address lives on the linked customer, not in the payload. A worksheet
+    // without a device (or a customer without an address) must still render.
+    $worksheet = Worksheet::factory()->create(['payload' => ['conclusion' => null]]);
+
+    $html = view('pdf.certificate', ['worksheet' => $worksheet])->render();
+
+    expect($html)
+        ->toContain('Alamat Pemilik')
+        ->toContain('Alamat Pemilik</td><td style="border:none;">: —');
+});
+
+it('stamps the expiry one year after the calibration date', function () {
+    $worksheet = worksheetFixture()->load('device.customer');
+
+    $html = view('pdf.certificate', ['worksheet' => $worksheet])->render();
+
+    expect($html)->toContain('Berlaku Sampai')
+        ->toContain('02 JUL 2027');
+});
+
+it('places Berlaku Sampai after Kesimpulan', function () {
+    $worksheet = worksheetFixture()->load('device.customer');
+
+    $html = view('pdf.certificate', ['worksheet' => $worksheet])->render();
+
+    $conclusion = strpos($html, 'Kesimpulan');
+    $expiry = strpos($html, 'Berlaku Sampai');
+
+    expect($conclusion)->not->toBeFalse()
+        ->and($expiry)->not->toBeFalse()
+        ->and($conclusion)->toBeLessThan($expiry);
+});
+
+it('omits Berlaku Sampai when the calibration date is unreadable', function () {
+    // An unparseable date must not be papered over with a guessed expiry.
+    $worksheet = Worksheet::factory()->create([
+        'payload' => ['calibration' => ['calibration_date' => 'not a date'], 'conclusion' => null],
+    ]);
+
+    expect(view('pdf.certificate', ['worksheet' => $worksheet])->render())
+        ->not->toContain('Berlaku Sampai');
+});
 it('lists the certificate and order numbers with the identitas alat alignment', function () {
     // The cover pairs each label with a colon-prefixed value, the same shape
     // the IDENTITAS ALAT block uses, so the two blocks line up.

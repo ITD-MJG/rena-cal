@@ -58,6 +58,22 @@
     // rather than declaring the equipment unfit.
     $verdict = $conclusion !== null ? strtoupper($conclusion) : '—';
 
+    // The certificate is valid for one year from the calibration date. Derive
+    // it from the same payload cell the "Tanggal Kalibrasi" row prints, so the
+    // two rows cannot disagree; an unreadable date yields no expiry at all.
+    $calibrationDate = data_get($payload, 'calibration.calibration_date');
+    $validUntil = null;
+
+    if (is_string($calibrationDate) && $calibrationDate !== '') {
+        try {
+            $validUntil = \Carbon\Carbon::createFromFormat('d M Y', $calibrationDate)
+                ->addYear()
+                ->format('d M Y');
+        } catch (\Throwable) {
+            $validUntil = null;
+        }
+    }
+
     // Measurements arrive as raw floats (135.67030976400375). A certificate shows
     // three decimals with trailing zeros trimmed (135.67), never the float's
     // full 17-digit representation.
@@ -109,8 +125,10 @@
             </td>
             <td style="border:none; width:50%; vertical-align:top;">
                 <div class="bold" style="margin-bottom:4px;">IDENTITAS PEMILIK</div>
-                <div style="margin-bottom:6px;">{{ data_get($payload, 'customer.name') ?? '—' }}</div>
-                <div>{{ $worksheet->device?->customer?->address ?? '—' }}</div>
+                <table>
+                    <tr><td style="border:none; width:48%;">Nama Pemilik</td><td style="border:none;">: {{ data_get($payload, 'customer.name') ?? '—' }}</td></tr>
+                    <tr><td style="border:none;">Alamat Pemilik</td><td style="border:none;">: {{ $worksheet->device?->customer?->address ?? '—' }}</td></tr>
+                </table>
             </td>
         </tr>
     </table>
@@ -130,6 +148,12 @@
                 {{ $verdict }}
             </td>
         </tr>
+        @if ($validUntil !== null)
+            <tr>
+                <td style="border:none;">Berlaku Sampai</td>
+                <td style="border:none; font-weight:bold;">{{ strtoupper($validUntil) }}</td>
+            </tr>
+        @endif
     </table>
 
 <table class="sig-table">
